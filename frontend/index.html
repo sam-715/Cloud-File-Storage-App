@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cloud File Storage App</title>
+  <style>
+    :root {
+      --bg: #f7f9fc;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --accent: #0b6bcb;
+      --border: #dce3ed;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(180deg, #f7f9fc 0%, #eef4fb 100%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 800px;
+      margin: 40px auto;
+      padding: 0 16px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+      margin-bottom: 16px;
+    }
+
+    h1 { margin-top: 0; }
+
+    .muted { color: var(--muted); }
+
+    ul { padding-left: 20px; }
+
+    button {
+      border: none;
+      background: var(--accent);
+      color: white;
+      padding: 10px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    button:hover { filter: brightness(0.95); }
+
+    code {
+      background: #f2f5fa;
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <section class="card">
+      <h1>Cloud File Storage App</h1>
+      <p class="muted">Frontend starter page is running.</p>
+      <p>Backend health endpoint: <code id="health">Checking...</code></p>
+      <button id="refreshBtn">Refresh Files</button>
+    </section>
+
+    <section class="card">
+      <h2>Sample Files</h2>
+      <ul id="fileList">
+        <li class="muted">Loading...</li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    const backendBase = "http://localhost:5000";
+
+    async function checkHealth() {
+      const statusEl = document.getElementById("health");
+      try {
+        const res = await fetch(`${backendBase}/health`);
+        const data = await res.json();
+        statusEl.textContent = `${data.status} (${data.service})`;
+      } catch (error) {
+        statusEl.textContent = "backend unreachable";
+      }
+    }
+
+    async function loadFiles() {
+      const listEl = document.getElementById("fileList");
+      listEl.innerHTML = "<li class='muted'>Loading...</li>";
+      try {
+        const res = await fetch(`${backendBase}/api/files`);
+        const files = await res.json();
+
+        if (!Array.isArray(files) || files.length === 0) {
+          listEl.innerHTML = "<li class='muted'>No files found.</li>";
+          return;
+        }
+
+        listEl.innerHTML = files
+          .map((file) => `<li>${file.name} <span class='muted'>(${file.size})</span></li>`)
+          .join("");
+      } catch (error) {
+        listEl.innerHTML = "<li class='muted'>Could not load files from backend.</li>";
+      }
+    }
+
+    document.getElementById("refreshBtn").addEventListener("click", loadFiles);
+
+    checkHealth();
+    loadFiles();
+  </script>
+</body>
+</html>
