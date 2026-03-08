@@ -6,6 +6,7 @@ A simple system where users can upload files that are stored in cloud storage.
 - Be able to upload files from your web app.
 - Files will be stored in the cloud.
 - Users will be able to view previously uploaded files.
+
 The goal is for the web app to be a bridge between users and cloud storage.
 
 # Architecture:
