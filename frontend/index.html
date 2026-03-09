@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+  
   <title>Cloud File Storage App</title>
   <style>
     :root {
@@ -62,19 +64,52 @@
       padding: 2px 6px;
       border-radius: 6px;
     }
+    .health-status {
+      display: inline-block;
+      margin-left: 8px;
+      size: 14px;
+    }
   </style>
 </head>
 <body>
   <main class="container">
     <section class="card">
-      <h1>Cloud File Storage App</h1>
-      <p class="muted">Frontend starter page is running.</p>
-      <p>Backend health endpoint: <code id="health">Checking...</code></p>
-      <button id="refreshBtn">Refresh Files</button>
+      <h1 class="display-3 text-center"><strong>Cloud File Storage App</strong></h1>
+      <p class="lead text-center">A simple app to upload and manage your files in the cloud.</p>
+      <p class="lead text-center"><strong>Server Status: </strong><code id="health">Checking...</code><span class="health-status"></span></p>
+</div>
     </section>
 
     <section class="card">
-      <h2>Sample Files</h2>
+      <h2 class="display-6 text-center"><strong>Upload Files</strong></h2>
+      <p>If this is your first time using the app, please create a new password below. If you've already created a password when uploading a file before then just enter that password again so your files are saved in the same folder. <strong>Note:</strong> If you already made a password and you create a new password to upload your files then when you enter your password to view your files you will only see the files you uploaded with that password so if you want all your files together than make sure you use the same password after making one for the first time.</p>
+      <form method="post">
+      <label for="inputPassword2" class="form-label">Enter/Create Password</label>
+      <div class="input-group mb-2">
+        <input type="password" class="form-control" id="inputPassword2" placeholder="Password" aria-describedby="passwordHelpBlock">
+        <button type="button" class="btn btn-outline-primary">Enter</button>
+      </div>
+      <div id="passwordHelpBlock" class="form-text">
+      Your password must be 8-20 characters long, contain letters and numbers, and must not contain spaces, special characters, or emoji.
+      </div>
+      </form>
+      <p></p>
+      <div class="mb-3">
+      <label for="formFileMultiple" class="form-label">Upload your files</label>
+     <input class="form-control" type="file" id="formFileMultiple" aria-describedby="formUploadHelpBlock" multiple disabled>
+    </div>
+    <div id="formUploadHelpBlock" class="form-text">
+      You can only upload files after you have entered or created a valid password. After you enter a valid password the file input will be enabled and you can select multiple files to upload at once.
+    </div>
+    </section>
+
+    <section class="card">
+      <h2 class="display-6 text-center"><strong>View Your Files</strong></h2>
+      <label for="inputPassword2" class="form-label">Password</label>
+      <div class="input-group mb-2">
+        <input type="password" class="form-control" id="inputPassword2" placeholder="Password">
+        <button type="button" class="btn btn-outline-primary" id="refreshBtn">Enter</button>
+      </div>
       <ul id="fileList">
         <li class="muted">Loading...</li>
       </ul>
@@ -86,12 +121,17 @@
 
     async function checkHealth() {
       const statusEl = document.getElementById("health");
+      const status = document.querySelector(".health-status");
       try {
         const res = await fetch(`${backendBase}/health`);
         const data = await res.json();
         statusEl.textContent = `${data.status} (${data.service})`;
+        status.innerHTML = data.status === "ok"
+          ? "<span class='badge rounded-pill text-bg-success'><b>✓</b></span>"
+          : "<span class='badge rounded-pill text-bg-danger'><b>!</b></span>";
       } catch (error) {
         statusEl.textContent = "backend unreachable";
+        status.innerHTML = " <span class='badge rounded-pill text-bg-danger'><b>!</b></span>";
       }
     }
 

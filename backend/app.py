@@ -12,6 +12,9 @@ s3 = boto3.resource("s3")
 for bucket in s3.buckets.all():
     print(bucket.name)
 
+@app.route("/password", methods=["POST"])
+# To do
+
 
 @app.get("/health")
 def health_check():
