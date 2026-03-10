@@ -83,17 +83,18 @@
     <section class="card">
       <h2 class="display-6 text-center"><strong>Upload Files</strong></h2>
       <p>If this is your first time using the app, please create a new password below. If you've already created a password when uploading a file before then just enter that password again so your files are saved in the same folder. <strong>Note:</strong> If you already made a password and you create a new password to upload your files then when you enter your password to view your files you will only see the files you uploaded with that password so if you want all your files together than make sure you use the same password after making one for the first time.</p>
-      <form method="post">
+      <form action="http://localhost:5000/password" method="post">
       <label for="inputPassword2" class="form-label">Enter/Create Password</label>
       <div class="input-group mb-2">
-        <input type="password" class="form-control" id="inputPassword2" placeholder="Password" aria-describedby="passwordHelpBlock">
+        <input type="password" class="form-control" id="inputPassword2" placeholder="Password" aria-describedby="passwordHelpBlock" required>
         <button type="button" class="btn btn-outline-primary">Enter</button>
       </div>
       <div id="passwordHelpBlock" class="form-text">
-      Your password must be 8-20 characters long, contain letters and numbers, and must not contain spaces, special characters, or emoji.
+      Your password must be 8-20 characters long, contain letters and numbers, and must not contain spaces or emoji.
       </div>
       </form>
       <p></p>
+      <form id="uploadForm">
       <div class="mb-3">
       <label for="formFileMultiple" class="form-label">Upload your files</label>
      <input class="form-control" type="file" id="formFileMultiple" aria-describedby="formUploadHelpBlock" multiple disabled>
@@ -101,18 +102,18 @@
     <div id="formUploadHelpBlock" class="form-text">
       You can only upload files after you have entered or created a valid password. After you enter a valid password the file input will be enabled and you can select multiple files to upload at once.
     </div>
+    </form> 
     </section>
 
     <section class="card">
       <h2 class="display-6 text-center"><strong>View Your Files</strong></h2>
+      <form class="viewFiles">
       <label for="inputPassword2" class="form-label">Password</label>
       <div class="input-group mb-2">
-        <input type="password" class="form-control" id="inputPassword2" placeholder="Password">
+        <input type="password" class="form-control" id="inputPassword2" placeholder="Password" required>
         <button type="button" class="btn btn-outline-primary" id="refreshBtn">Enter</button>
       </div>
-      <ul id="fileList">
-        <li class="muted">Loading...</li>
-      </ul>
+      </form>
     </section>
   </main>
 
@@ -136,7 +137,8 @@
     }
 
     async function loadFiles() {
-      const listEl = document.getElementById("fileList");
+      // To do
+      const listEl = document.getElementById("viewFiles");
       listEl.innerHTML = "<li class='muted'>Loading...</li>";
       try {
         const res = await fetch(`${backendBase}/api/files`);
