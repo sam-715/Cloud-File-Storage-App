@@ -124,13 +124,14 @@
     <section class="card">
       <h2 class="display-6 text-center"><strong>View Your Files</strong></h2>
       <form id="viewFiles">
-      <label for="inputPassword2" class="form-label">Enter Password:</label>
+      <label for="inputPassword3" class="form-label">Enter Password:</label>
       <div class="input-group mb-2">
-        <input type="password" class="form-control" id="inputPassword2" placeholder="Password" required>
-        <button type="button" class="btn btn-outline-primary" id="refreshBtn">Enter</button>
+        <input type="password" class="form-control" id="inputPassword3" placeholder="Password" required>
+        <button type="button" class="btn btn-outline-primary" id="viewFilesBtn" onclick="loadFiles()">Enter</button>
       </div>
       </form>
       <div id="filesList"></div>
+      <div id="fileContainer" class="card" style="width: auto;"></div>
     </section>
   </main>
 
@@ -149,7 +150,7 @@
           ? '<svg class="bi flex-shrink-0 me-2" role="img" aria-label="Success:"><use xlink:href="#check-circle-fill"/></svg>'
           : "<svg class='bi flex-shrink-0 me-2' role='img' aria-label='Danger:'><use xlink:href='#exclamation-triangle-fill'/></svg>";
       } catch (error) {
-        statusEl.textContent = "backend unreachable";
+        statusEl.textContent = "Backend offline";
         status.innerHTML = " <svg class='bi flex-shrink-0 me-2' role='img' aria-label='Danger:'><use xlink:href='#exclamation-triangle-fill'/></svg>";
       }
     }
@@ -261,6 +262,9 @@
 
     async function loadFiles() {
       const filesList = document.getElementById("filesList"); 
+      const fileContainer = document.getElementById("fileContainer");
+      const passwordInput = document.getElementById("inputPassword3");
+      const password = passwordInput.value.trim();
       filesList.innerHTML =  `
       <div class="alert alert-dark d-flex align-items-center" role="alert">
       <svg class="bi flex-shrink-0 me-2" role="img" aria-label="Info:"><use xlink:href="#info-fill"/></svg>
@@ -269,26 +273,70 @@
       </div>
       </div>`;
       try {
-        const res = await fetch(`${backendBase}/api/files`);
-        const files = await res.json();
+        const formData = new FormData();
+        formData.append("password", password);
+        const res = await fetch(`${backendBase}/api/files`, {
+          method: "POST",
+          body: formData
+    });
 
-        if (!Array.isArray(files) || files.length === 0) {
-          listEl.innerHTML = "<li class='muted'>No files found.</li>";
-          return;
-        }
-
-        listEl.innerHTML = files
-          .map((file) => `<li>${file.name} <span class='muted'>(${file.size})</span></li>`)
-          .join("");
-      } catch (error) {
-        listEl.innerHTML = "<li class='muted'>Could not load files from backend.</li>";
-      }
+    const data = await res.json();
+    if (data.code === 400) {
+      filesList.innerHTML = `<div class="alert alert-danger d-flex align-items-center" role="alert">
+      <svg class="bi flex-shrink-0 me-2" role="img" aria-label="Danger:"><use xlink:href="#exclamation-triangle-fill"/></svg>
+      <div>
+        ${data.message || "Invalid password. Please try again."}
+      </div>
+    </div>`;
+    return;
+    } 
+    
+    if (!data.files || data.files.length === 0) {
+        filesList.innerHTML = `<div class="alert alert-warning d-flex align-items-center" role="alert">
+        <svg class="bi flex-shrink-0 me-2" role="img" aria-label="Warning:"><use xlink:href="#exclamation-triangle-fill"/></svg>
+        <div>
+          No files found. Please upload some files first.
+        </div>
+      </div>`;
+      return;
     }
 
-    document.getElementById("refreshBtn").addEventListener("click", loadFiles);
+   data.files.forEach(file => {
+    const card = document.createElement("ul");
+    card.className = "list-group list-group-flush";
+
+    let previewHtml = "";
+    if (file.type === "image") {
+      previewHtml = `<img src="${file.view_url}" alt="${file.name}" class="card-img-top">`;
+    } else if (file.type === "pdf") {
+      previewHTML = `<p>PDF preview not shown here. Use View File to open it.</p>`;
+    } else {
+      previewHtml = `<p>No preview available for this file type.</p>`;
+    }
+
+    card.innerHTML = `
+      <li class="list-group-item"><strong>${file.name}</strong></li>
+      <li class="list-group-item">Size: ${file.size}</li>
+      <li class="list-group-item">${previewHtml}</li>
+      <li class="list-group-item">
+        <a href="${file.view_url}" target="_blank" class="btn btn-sm btn-outline-primary">View File</a>
+        <a href="${file.download_url}" target="_blank" class="btn btn-sm btn-outline-secondary"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-download" viewBox="0 0 16 16"><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708z"/></svg> Download</a>
+      </li>
+    `;
+    filesList.remove();
+    fileContainer.appendChild(card);
+    });
+  } catch (error) {
+    filesList.innerHTML = `<div class="alert alert-danger d-flex align-items-center" role="alert">
+    <svg class="bi flex-shrink-0 me-2" role="img" aria-label="Danger:"><use xlink:href="#exclamation-triangle-fill"/></svg>
+    <div>
+      An error occurred while loading files. Please try again.
+    </div>
+  </div>`;
+  }
+    }
 
     checkHealth();
-    loadFiles();
   </script>
 </body>
 </html>

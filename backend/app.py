@@ -82,6 +82,9 @@ def store_password():
     message = ''
     if request.method == "POST" and 'password' in request.form:
         password = request.form.get("password")
+        if not password:
+            message = "Password is required."
+            return jsonify({"status": "error", "code": 400, "message": message})
         cursor = mysql.connection.cursor()
         cursor.execute("SELECT * FROM user WHERE password = %s", (password,))
         existing_user = cursor.fetchone()
