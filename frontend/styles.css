@@ -1,0 +1,128 @@
+:root {
+  --bg: #f7f9fc;
+  --card: #ffffff;
+  --text: #1f2937;
+  --muted: #6b7280;
+  --accent: #0b6bcb;
+  --border: #dce3ed;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  background: linear-gradient(180deg, #f7f9fc 0%, #eef4fb 100%);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+.container {
+  max-width: 800px;
+  margin: 40px auto;
+  padding: 0 16px;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+  margin-bottom: 16px;
+}
+
+h1 { margin-top: 0; }
+
+.muted { color: var(--muted); }
+
+ul { padding-left: 20px; }
+
+button {
+  border: none;
+  background: var(--accent);
+  color: white;
+  padding: 10px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+button:hover { filter: brightness(0.95); }
+
+code {
+  background: #f2f5fa;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.icon-sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.app-icon {
+  width: 1rem;
+  height: 1rem;
+  fill: currentColor;
+  vertical-align: -0.125em;
+}
+
+.status-icon {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.health-status {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+}
+
+.status-online {
+  color: #198754;
+}
+
+.status-offline {
+  color: #dc3545;
+}
+
+#fileContainer {
+  background: #f8fbff;
+  border: 1px solid #d6e4f4;
+  padding: 16px;
+}
+
+.file-item {
+  border: 1px solid #e3ebf5;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+}
+
+.file-preview {
+  background: #f4f8fc;
+  border: 1px solid #dbe7f5;
+  border-radius: 10px;
+  padding: 12px;
+  min-height: 80px;
+}
+
+.file-preview img {
+  max-height: 220px;
+  width: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.file-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.session-actions {
+  display: flex;
+  justify-content: flex-end;
+}

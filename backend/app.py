@@ -1,4 +1,4 @@
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, make_response, request
 from flask_cors import CORS
 from flask_mysqldb import MySQL
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -6,6 +6,9 @@ import MySQLdb.cursors
 import re
 import boto3
 from botocore.exceptions import ClientError
+from datetime import datetime, timedelta
+import hashlib
+import secrets
 import uuid
 import os
 from dotenv import load_dotenv
@@ -13,9 +16,16 @@ from dotenv import load_dotenv
 load_dotenv()
 
 app = Flask(__name__)
-CORS(app)
+CORS(
+    app,
+    supports_credentials=True,
+    origins=["http://localhost:5500", "http://127.0.0.1:5500"]
+)
 s3 = boto3.resource("s3")
 s3_client = boto3.client("s3")
+
+SESSION_COOKIE_NAME = "cfsa_session"
+SESSION_DURATION = timedelta(hours=1)
 
 def generate_presigned_view_url(bucket_name, object_key, file_name, expires_in=3600):
     try:
@@ -70,7 +80,7 @@ app.config["MYSQL_PORT"] = int(os.getenv("MYSQL_PORT", 3307))
 
 mysql = MySQL(app)
 
-def create_table():
+def create_tables():
     cursor = mysql.connection.cursor()
     cursor.execute(
         "CREATE TABLE IF NOT EXISTS user (" \
@@ -78,8 +88,82 @@ def create_table():
         "password_hash VARCHAR(255) NOT NULL" \
         ")"
     )
+    cursor.execute(
+        "CREATE TABLE IF NOT EXISTS user_session (" \
+        "session_id_hash CHAR(64) NOT NULL PRIMARY KEY, " \
+        "userid VARCHAR(36) NOT NULL, " \
+        "expires_at DATETIME NOT NULL, " \
+        "FOREIGN KEY (userid) REFERENCES user(userid) ON DELETE CASCADE" \
+        ")"
+    )
     mysql.connection.commit()
     cursor.close()
+
+
+def hash_session_token(session_token):
+    return hashlib.sha256(session_token.encode("utf-8")).hexdigest()
+
+
+def create_session(userid):
+    session_token = secrets.token_urlsafe(32)
+    session_hash = hash_session_token(session_token)
+    expires_at = datetime.utcnow() + SESSION_DURATION
+
+    cursor = mysql.connection.cursor()
+    cursor.execute("DELETE FROM user_session WHERE expires_at <= UTC_TIMESTAMP()")
+    cursor.execute("DELETE FROM user_session WHERE userid = %s", (userid,))
+    cursor.execute(
+        "INSERT INTO user_session (session_id_hash, userid, expires_at) VALUES (%s, %s, %s)",
+        (session_hash, userid, expires_at),
+    )
+    mysql.connection.commit()
+    cursor.close()
+
+    return session_token
+
+
+def get_userid_from_session():
+    session_token = request.cookies.get(SESSION_COOKIE_NAME)
+    if not session_token:
+        return None
+
+    cursor = mysql.connection.cursor()
+    cursor.execute("DELETE FROM user_session WHERE expires_at <= UTC_TIMESTAMP()")
+    cursor.execute(
+        "SELECT userid FROM user_session WHERE session_id_hash = %s AND expires_at > UTC_TIMESTAMP()",
+        (hash_session_token(session_token),),
+    )
+    session_row = cursor.fetchone()
+    mysql.connection.commit()
+    cursor.close()
+
+    if not session_row:
+        return None
+
+    return session_row[0]
+
+
+def clear_session(session_token=None):
+    if not session_token:
+        return
+
+    cursor = mysql.connection.cursor()
+    cursor.execute("DELETE FROM user_session WHERE session_id_hash = %s", (hash_session_token(session_token),))
+    mysql.connection.commit()
+    cursor.close()
+
+
+def build_auth_response(payload, userid, status_code):
+    response = make_response(jsonify(payload), status_code)
+    response.set_cookie(
+        SESSION_COOKIE_NAME,
+        create_session(userid),
+        httponly=True,
+        samesite="Lax",
+        secure=False,
+        max_age=int(SESSION_DURATION.total_seconds()),
+    )
+    return response
 
 
 def validate_password(password):
@@ -110,7 +194,7 @@ def find_userid_by_password(password):
     return None
 
 with app.app_context():
-    create_table()
+    create_tables()
 
 @app.route("/password", methods=["GET", "POST"])
 def store_password():
@@ -124,7 +208,11 @@ def store_password():
         existing_userid = find_userid_by_password(password)
         if existing_userid:
             message = "Welcome back! You can now upload your files."
-            return jsonify({"status": "success", "code": 200, "message": message, "userid": existing_userid})
+            return build_auth_response(
+                {"status": "success", "code": 200, "message": message, "userid": existing_userid},
+                existing_userid,
+                200,
+            )
 
         validation_error = validate_password(password)
         if validation_error:
@@ -137,9 +225,31 @@ def store_password():
         mysql.connection.commit()
         cursor.close()
         message = "Password successfully created! You can now upload your files."
-        return jsonify({"status": "success", "code": 201, "message": message, "userid": userid})
+        return build_auth_response(
+            {"status": "success", "code": 201, "message": message, "userid": userid},
+            userid,
+            201,
+        )
 
     return jsonify({"status": "error", "code": 400, "message": "Password is required."})
+
+
+@app.post("/password/login")
+def login_password():
+    password = request.form.get("password")
+    if not password:
+        return jsonify({"status": "error", "code": 400, "message": "Password is required."})
+
+    existing_userid = find_userid_by_password(password)
+    if not existing_userid:
+        return jsonify({"status": "error", "code": 400, "message": "Invalid password. Please try again."})
+
+    message = "Welcome back!"
+    return build_auth_response(
+        {"status": "success", "code": 200, "message": message, "userid": existing_userid},
+        existing_userid,
+        200,
+    )
 
 
 @app.get("/health")
@@ -147,15 +257,20 @@ def health_check():
     return jsonify({"status": "online", "service": "Backend"})
 
 
+@app.post("/logout")
+def logout():
+    clear_session(request.cookies.get(SESSION_COOKIE_NAME))
+
+    response = make_response(jsonify({"status": "success", "code": 200, "message": "You have been logged out."}), 200)
+    response.delete_cookie(SESSION_COOKIE_NAME, samesite="Lax")
+    return response
+
+
 @app.route("/api/files", methods=["POST"])
 def list_files():
-    password = request.form.get("password")
-    if not password:
-        return jsonify({"status": "error", "code": 400, "message": "Password is required to list files."})
-
-    userid = find_userid_by_password(password)
+    userid = get_userid_from_session()
     if not userid:
-        return jsonify({"status": "error", "code": 400, "message": "Invalid password. Please try again."})
+        return jsonify({"status": "error", "code": 401, "message": "Your session has expired. Please enter your password again."}), 401
 
     bucket_name = "aws-cfsa"
     bucket = s3.Bucket(bucket_name)
@@ -192,13 +307,9 @@ def upload_file():
     if file.filename == "":
         return jsonify({"status": "error", "code": 400, "message": "No file selected for uploading."})
 
-    password = request.form.get("password")
-    if not password:
-        return jsonify({"status": "error", "code": 400, "message": "Password is required for uploading."})
-
-    userid = find_userid_by_password(password)
+    userid = get_userid_from_session()
     if not userid:
-        return jsonify({"status": "error", "code": 400, "message": "Invalid password. Please try again."})
+        return jsonify({"status": "error", "code": 401, "message": "Your session has expired. Please enter your password again."}), 401
 
     files = request.files.getlist("file")
     for file in files:
