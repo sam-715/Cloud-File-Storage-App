@@ -64,15 +64,76 @@
       padding: 2px 6px;
       border-radius: 6px;
     }
+
+    .icon-sprite {
+      position: absolute;
+      width: 0;
+      height: 0;
+      overflow: hidden;
+    }
+
+    .app-icon {
+      width: 1rem;
+      height: 1rem;
+      fill: currentColor;
+      vertical-align: -0.125em;
+    }
+
+    .status-icon {
+      width: 1.1rem;
+      height: 1.1rem;
+    }
+
     .health-status {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
       margin-left: 8px;
-      font-size: 14px;
+    }
+
+    .status-online {
+      color: #198754;
+    }
+
+    .status-offline {
+      color: #dc3545;
+    }
+
+    #fileContainer {
+      background: #f8fbff;
+      border: 1px solid #d6e4f4;
+      padding: 16px;
+    }
+
+    .file-item {
+      border: 1px solid #e3ebf5;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+    }
+
+    .file-preview {
+      background: #f4f8fc;
+      border: 1px solid #dbe7f5;
+      border-radius: 10px;
+      padding: 12px;
+      min-height: 80px;
+    }
+
+    .file-preview img {
+      max-height: 220px;
+      width: 100%;
+      object-fit: contain;
+      border-radius: 8px;
+    }
+
+    .file-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
     }
   </style>
 </head>
 <body>
-  <svg xmlns="http://www.w3.org/2000/svg" class="d-none">
+  <svg xmlns="http://www.w3.org/2000/svg" class="icon-sprite" aria-hidden="true" focusable="false">
   <symbol id="check-circle-fill" viewBox="0 0 16 16">
     <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zm-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z"/>
   </symbol>
@@ -82,10 +143,10 @@
   <symbol id="exclamation-triangle-fill" viewBox="0 0 16 16">
     <path d="M8.982 1.566a1.13 1.13 0 0 0-1.96 0L.165 13.233c-.457.778.091 1.767.98 1.767h13.713c.889 0 1.438-.99.98-1.767L8.982 1.566zM8 5c.535 0 .954.462.9.995l-.35 3.507a.552.552 0 0 1-1.1 0L7.1 5.995A.905.905 0 0 1 8 5zm.002 6a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/>
   </symbol>
-</svg>
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-download" viewBox="0 0 16 16">
-  <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5"/>
-  <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708z"/>
+  <symbol id="download" viewBox="0 0 16 16">
+    <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5"/>
+    <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708z"/>
+  </symbol>
 </svg>
 
   <main class="container">
@@ -102,7 +163,7 @@
       <label for="inputPassword2" class="form-label">Enter/Create Password:</label>
       <div class="input-group mb-2">
         <input type="password" class="form-control" id="inputPassword2" placeholder="Password" aria-describedby="passwordHelpBlock" required>
-        <button type="submit" class="btn btn-outline-primary">Enter</button>
+        <button type="submit" class="btn btn-outline-primary" id="passwordBtn">Enter</button>
       </div>
       <div id="passwordHelpBlock" class="form-text">
       Your password must be 8-20 characters long, contain letters and numbers, and must not contain spaces or emoji.
@@ -113,7 +174,7 @@
       <label for="formFileMultiple" class="form-label">Upload your files</label>
      <div class="input-group mb-2">
       <input class="form-control" type="file" id="formFileMultiple" aria-describedby="formUploadHelpBlock" multiple disabled>
-    <button type="submit" class="btn btn-outline-primary">Upload</button>
+    <button type="submit" class="btn btn-outline-primary" id="uploadBtn" disabled>Upload</button>
     </div>
     <div id="formUploadHelpBlock" class="form-text">
       You can only upload files after you have entered or created a valid password. After you enter a valid password the file input will be enabled and you can select multiple files to upload at once.
@@ -127,17 +188,43 @@
       <label for="inputPassword3" class="form-label">Enter Password:</label>
       <div class="input-group mb-2">
         <input type="password" class="form-control" id="inputPassword3" placeholder="Password" required>
-        <button type="button" class="btn btn-outline-primary" id="viewFilesBtn" onclick="loadFiles()">Enter</button>
+        <button type="submit" class="btn btn-outline-primary" id="viewFilesBtn">Enter</button>
       </div>
       </form>
       <div id="filesList"></div>
-      <div id="fileContainer" class="card" style="width: auto;"></div>
+      <div id="fileContainer" class="card" style="width: auto;" hidden></div>
     </section>
   </main>
 
   <script>
     const backendBase = "http://localhost:5000";
     let pass;
+
+    function setMessageState(element, variant, message) {
+      const iconId = variant === "success" ? "check-circle-fill" : variant === "warning" ? "exclamation-triangle-fill" : "exclamation-triangle-fill";
+      const iconLabel = variant === "success" ? "Success:" : variant === "warning" ? "Warning:" : "Danger:";
+      element.className = variant ? `alert alert-${variant} d-flex align-items-center` : "form-text";
+      if (variant) {
+        element.setAttribute("role", "alert");
+        element.innerHTML = `<svg class="app-icon flex-shrink-0 me-2" role="img" aria-label="${iconLabel}"><use href="#${iconId}"/></svg><div>${message}</div>`;
+      } else {
+        element.removeAttribute("role");
+        element.textContent = message;
+      }
+    }
+
+    function setUploadAlert(message, variant) {
+      const uploadMessage = document.getElementById("formUploadHelpBlock");
+      const iconId = variant === "success" ? "check-circle-fill" : variant === "warning" ? "exclamation-triangle-fill" : "exclamation-triangle-fill";
+      const iconLabel = variant === "success" ? "Success:" : variant === "warning" ? "Warning:" : "Danger:";
+      uploadMessage.className = `alert alert-${variant} d-flex align-items-center`;
+      uploadMessage.setAttribute("role", "alert");
+      uploadMessage.removeAttribute("aria-label");
+      uploadMessage.removeAttribute("aria-valuemin");
+      uploadMessage.removeAttribute("aria-valuemax");
+      uploadMessage.removeAttribute("aria-valuenow");
+      uploadMessage.innerHTML = `<svg class="app-icon flex-shrink-0 me-2" role="img" aria-label="${iconLabel}"><use href="#${iconId}"/></svg><div>${message}</div>`;
+    }
 
     async function checkHealth() {
       const statusEl = document.getElementById("health");
@@ -147,11 +234,11 @@
         const data = await res.json();
         statusEl.textContent = `${data.status} (${data.service})`;
         status.innerHTML = data.status === "online"
-          ? '<svg class="bi flex-shrink-0 me-2" role="img" aria-label="Success:"><use xlink:href="#check-circle-fill"/></svg>'
-          : "<svg class='bi flex-shrink-0 me-2' role='img' aria-label='Danger:'><use xlink:href='#exclamation-triangle-fill'/></svg>";
+          ? '<svg class="app-icon status-icon status-online" role="img" aria-label="Backend online"><use href="#check-circle-fill"/></svg>'
+          : '<svg class="app-icon status-icon status-offline" role="img" aria-label="Backend offline"><use href="#exclamation-triangle-fill"/></svg>';
       } catch (error) {
         statusEl.textContent = "Backend offline";
-        status.innerHTML = " <svg class='bi flex-shrink-0 me-2' role='img' aria-label='Danger:'><use xlink:href='#exclamation-triangle-fill'/></svg>";
+        status.innerHTML = '<svg class="app-icon status-icon status-offline" role="img" aria-label="Backend offline"><use href="#exclamation-triangle-fill"/></svg>';
       }
     }
 
@@ -159,6 +246,7 @@
       e.preventDefault();
       const passwordMessage = document.getElementById("passwordHelpBlock");
       const passwordInput = document.getElementById("inputPassword2");
+      const passwordBtn = document.getElementById("passwordBtn");
       const password = passwordInput.value.trim();
       if (password) {
         const formData = new FormData();
@@ -170,43 +258,29 @@
         }).then(response => response.json())
         .then(data => {
           if (data.code === 200) {
-            passwordMessage.classList.remove("form-text")
-            passwordMessage.classList.add("alert alert-success");
-            passwordMessage.role = "alert";
-            passwordMessage.textContent = data.message || "Welcome back! You can now upload your files.";
+            setMessageState(passwordMessage, "success", data.message || "Welcome back! You can now upload your files.");
             passwordInput.disabled = true;
+            passwordBtn.disabled = true;
             document.getElementById("formFileMultiple").disabled = false;
+            document.getElementById("uploadBtn").disabled = false;
             sessionStorage.setItem("password", password);
           } else if (data.code === 201) {
-            passwordMessage.classList.remove("form-text")
-            passwordMessage.classList.add("alert alert-success");
-            passwordMessage.role = "alert";
-            passwordMessage.textContent = data.message || "Password successfully created! You can now upload your files.";
+            setMessageState(passwordMessage, "success", data.message || "Password successfully created! You can now upload your files.");
             passwordInput.disabled = true;
+            passwordBtn.disabled = true;
             document.getElementById("formFileMultiple").disabled = false;
+            document.getElementById("uploadBtn").disabled = false;
             sessionStorage.setItem("password", password);
           } else if (data.code === 400) {
-            passwordMessage.classList.remove("form-text")
-            passwordMessage.classList.add("alert alert-danger");
-            passwordMessage.role = "alert";
-            passwordMessage.textContent = data.message || "Invalid password. Please try again.";
+            setMessageState(passwordMessage, "danger", data.message || "Invalid password. Please try again.");
           } else {
-            passwordMessage.classList.remove("form-text")
-            passwordMessage.classList.add("alert alert-danger");
-            passwordMessage.role = "alert";
-            passwordMessage.textContent = data.message || "An error occurred. Please try again.";
+            setMessageState(passwordMessage, "danger", data.message || "An error occurred. Please try again.");
           }
       }).catch(error => {
-        passwordMessage.classList.remove("form-text")
-        passwordMessage.classList.add("alert alert-danger");
-        passwordMessage.role = "alert";
-        passwordMessage.textContent = "An error occurred. Please try again.";
+        setMessageState(passwordMessage, "danger", "An error occurred. Please try again.");
       });
       } else {
-        passwordMessage.classList.remove("form-text")
-        passwordMessage.classList.add("alert alert-danger");
-        passwordMessage.role = "alert";
-        passwordMessage.textContent = "Password cannot be empty.";
+        setMessageState(passwordMessage, "danger", "Password cannot be empty.");
       }
     });
 
@@ -240,23 +314,24 @@
 
         xhr.addEventListener("load", function() {
           if (xhr.status === 200) {
-            uploadMessage.innerHTML = `<div class="progress-bar text-bg-success" style="width: 100%">Upload Complete!</div>`;
+            uploadMessage.classList.remove("progress");
+            setUploadAlert("Upload complete!", "success");
           } else {
             uploadMessage.classList.remove("progress");
-            uploadMessage.classList.add("alert alert-danger");
-            uploadMessage.role = "alert";
-            uploadMessage.textContent = "Upload failed. Please try again.";
+            setUploadAlert("Upload failed. Please try again.", "danger");
           }
         });
 
         xhr.open("POST", `${backendBase}/api/upload`);
         xhr.send(formData);
       } else {
-        uploadMessage.classList.remove("form-text");
-        uploadMessage.classList.add("alert alert-danger");
-        uploadMessage.role = "alert";
-        uploadMessage.textContent = "Please select files to upload and make sure you have entered a valid password.";
+        setUploadAlert("Please select files to upload and make sure you have entered a valid password.", "danger");
       }
+    });
+
+    document.getElementById("viewFiles").addEventListener("submit", function(e) {
+      e.preventDefault();
+      loadFiles();
     });
 
 
@@ -268,19 +343,21 @@
 
       if (!password) {
         filesList.innerHTML = `<div class="alert alert-danger d-flex align-items-center" role="alert">
-      <svg class="bi flex-shrink-0 me-2" role="img" aria-label="Danger:"><use xlink:href="#exclamation-triangle-fill"/></svg>
+      <svg class="app-icon flex-shrink-0 me-2" role="img" aria-label="Danger:"><use href="#exclamation-triangle-fill"/></svg>
       <div>
         Please enter a password first.
       </div>
     </div>`;
         fileContainer.innerHTML = "";
+        fileContainer.hidden = true;
         return;
       }
 
       fileContainer.innerHTML = "";
+      fileContainer.hidden = true;
       filesList.innerHTML =  `
       <div class="alert alert-dark d-flex align-items-center" role="alert">
-      <svg class="bi flex-shrink-0 me-2" role="img" aria-label="Info:"><use xlink:href="#info-fill"/></svg>
+      <svg class="app-icon flex-shrink-0 me-2" role="img" aria-label="Info:"><use href="#info-fill"/></svg>
       <div>
         Loading...
       </div>
@@ -296,55 +373,73 @@
     const data = await res.json();
     if (data.code === 400) {
       filesList.innerHTML = `<div class="alert alert-danger d-flex align-items-center" role="alert">
-      <svg class="bi flex-shrink-0 me-2" role="img" aria-label="Danger:"><use xlink:href="#exclamation-triangle-fill"/></svg>
+      <svg class="app-icon flex-shrink-0 me-2" role="img" aria-label="Danger:"><use href="#exclamation-triangle-fill"/></svg>
       <div>
         ${data.message || "Invalid password. Please try again."}
       </div>
     </div>`;
+    fileContainer.hidden = true;
     return;
     } 
     
     if (!data.files || data.files.length === 0) {
         filesList.innerHTML = `<div class="alert alert-warning d-flex align-items-center" role="alert">
-        <svg class="bi flex-shrink-0 me-2" role="img" aria-label="Warning:"><use xlink:href="#exclamation-triangle-fill"/></svg>
+        <svg class="app-icon flex-shrink-0 me-2" role="img" aria-label="Warning:"><use href="#exclamation-triangle-fill"/></svg>
         <div>
           No files found. Please upload some files first.
         </div>
       </div>`;
+      fileContainer.hidden = true;
       return;
     }
 
+    filesList.innerHTML = "";
+
    data.files.forEach(file => {
-    const card = document.createElement("ul");
-    card.className = "list-group list-group-flush";
+    const card = document.createElement("article");
+    card.className = "card file-item mb-3";
+    const viewLink = file.type === "document"
+      ? `https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(file.view_url)}`
+      : file.view_url;
 
     let previewHtml = "";
     if (file.type === "image") {
-      previewHtml = `<img src="${file.view_url}" alt="${file.name}" class="card-img-top">`;
+      previewHtml = `<img src="${file.view_url}" alt="${file.name}">`;
     } else if (file.type === "pdf") {
-      previewHtml = `<p>PDF preview not shown here. Use View File to open it.</p>`;
+      previewHtml = `<p class="mb-0 text-muted">PDF preview not shown here. Use View File to open it.</p>`;
+    } else if (file.type === "document") {
+      previewHtml = `<p class="mb-0 text-muted">Document preview is provided via Office Viewer when you click View File.</p>`;
     } else {
-      previewHtml = `<p>No preview available for this file type.</p>`;
+      previewHtml = `<p class="mb-0 text-muted">No preview available for this file type.</p>`;
     }
 
     card.innerHTML = `
-      <li class="list-group-item"><strong>${file.name}</strong></li>
-      <li class="list-group-item">Size: ${file.size}</li>
-      <li class="list-group-item">${previewHtml}</li>
-      <li class="list-group-item">
-        <a href="${file.view_url}" target="_blank" class="btn btn-sm btn-outline-primary">View File</a>
-        <a href="${file.download_url}" target="_blank" class="btn btn-sm btn-outline-secondary"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-download" viewBox="0 0 16 16"><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708z"/></svg> Download</a>
-      </li>
+      <div class="card-body">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+          <div>
+            <h3 class="h6 mb-1">${file.name}</h3>
+            <p class="mb-0 text-muted small">Size: ${file.size}</p>
+          </div>
+          <span class="badge text-bg-light border text-uppercase">${file.type}</span>
+        </div>
+        <div class="file-preview mb-3">${previewHtml}</div>
+        <div class="file-actions">
+          <a href="${viewLink}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary">View File</a>
+          <a href="${file.download_url}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-secondary"><svg class="app-icon me-1" role="img" aria-label="Download file"><use href="#download"/></svg>Download</a>
+        </div>
+      </div>
     `;
     fileContainer.appendChild(card);
+    fileContainer.hidden = false;
     });
   } catch (error) {
     filesList.innerHTML = `<div class="alert alert-danger d-flex align-items-center" role="alert">
-    <svg class="bi flex-shrink-0 me-2" role="img" aria-label="Danger:"><use xlink:href="#exclamation-triangle-fill"/></svg>
+    <svg class="app-icon flex-shrink-0 me-2" role="img" aria-label="Danger:"><use href="#exclamation-triangle-fill"/></svg>
     <div>
       An error occurred while loading files. Please try again.
     </div>
   </div>`;
+    fileContainer.hidden = true;
   }
     }
 

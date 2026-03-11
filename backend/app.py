@@ -15,14 +15,16 @@ load_dotenv()
 app = Flask(__name__)
 CORS(app)
 s3 = boto3.resource("s3")
+s3_client = boto3.client("s3")
 
-def generate_presigned_view_url(bucket_name, object_key, expires_in=3600):
+def generate_presigned_view_url(bucket_name, object_key, file_name, expires_in=3600):
     try:
-        return s3.generate_presigned_url(
+        return s3_client.generate_presigned_url(
             ClientMethod="get_object",
             Params={
                 "Bucket": bucket_name,
-                "Key": object_key
+                "Key": object_key,
+                "ResponseContentDisposition": f'inline; filename="{file_name}"'
             },
             ExpiresIn=expires_in
         )
@@ -32,7 +34,7 @@ def generate_presigned_view_url(bucket_name, object_key, expires_in=3600):
 
 def generate_presigned_download_url(bucket_name, object_key, file_name, expires_in=3600):
     try:
-        return s3.generate_presigned_url(
+        return s3_client.generate_presigned_url(
             ClientMethod="get_object",
             Params={
                 "Bucket": bucket_name,
@@ -51,6 +53,8 @@ def get_file_type(filename):
         return "image"
     elif filename.endswith(".pdf"):
         return "pdf"
+    elif filename.endswith((".doc", ".docx")):
+        return "document"
     elif filename.endswith((".mp4", ".mov", ".webm")):
         return "video"
     elif filename.endswith((".txt", ".csv")):
@@ -62,6 +66,7 @@ app.config["MYSQL_HOST"] = os.getenv("MYSQL_HOST")
 app.config["MYSQL_USER"] = os.getenv("MYSQL_USER")
 app.config["MYSQL_PASSWORD"] = os.getenv("MYSQL_PASSWORD")
 app.config["MYSQL_DB"] = os.getenv("MYSQL_DB")
+app.config["MYSQL_PORT"] = int(os.getenv("MYSQL_PORT", 3307))
 
 mysql = MySQL(app)
 
@@ -164,7 +169,7 @@ def list_files():
         file_name = obj.key.split("/")[-1]
         file_type = get_file_type(file_name)
 
-        view_url = generate_presigned_view_url(bucket_name, obj.key)
+        view_url = generate_presigned_view_url(bucket_name, obj.key, file_name)
         download_url = generate_presigned_download_url(bucket_name, obj.key, file_name)
 
         files.append({
@@ -180,6 +185,7 @@ def list_files():
 
 @app.route("/api/upload", methods=["POST"])
 def upload_file():
+    bucket = s3.Bucket("aws-cfsa")
     if "file" not in request.files:
         return jsonify({"status": "error", "code": 400, "message": "No file part in the request."})
     file = request.files["file"]
@@ -197,7 +203,7 @@ def upload_file():
     files = request.files.getlist("file")
     for file in files:
         fullkey = f"{userid}/{file.filename}"
-        s3.upload_fileobj(file, "aws-cfsa", fullkey, ExtraArgs={"ContentType": file.content_type})
+        bucket.upload_fileobj(file, fullkey, ExtraArgs={"ContentType": file.content_type})
     return jsonify({"status": "success", "code": 200, "message": "Upload successful."})
 
 
