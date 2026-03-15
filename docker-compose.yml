@@ -1,6 +1,7 @@
 services:
   frontend:
     build: ./frontend
+    image: itzsam/cloud-file-storage-app:frontend-v1.0
     container_name: CFSA-frontend
     ports:
       - "5500:5500"
@@ -12,6 +13,7 @@ services:
         restart: true
   backend:
     build: ./backend
+    image: itzsam/cloud-file-storage-app:backend-v1.0
     container_name: CFSA-backend
     ports:
       - "5000:5000"
