@@ -1,7 +1,7 @@
 services:
   frontend:
     build: ./frontend
-    image: itzsam/cloud-file-storage-app:frontend-v1.0
+    image: itzsam/cloud-file-storage-app:frontend-v1.1
     container_name: CFSA-frontend
     ports:
       - "5500:5500"
@@ -13,8 +13,14 @@ services:
         restart: true
   backend:
     build: ./backend
-    image: itzsam/cloud-file-storage-app:backend-v1.0
+    image: itzsam/cloud-file-storage-app:backend-v1.1
     container_name: CFSA-backend
+    environment:
+      MYSQL_HOST: CFSA-DB
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_DB: ${MYSQL_DB}
+      MYSQL_PORT: 3306
     ports:
       - "5000:5000"
     volumes:
