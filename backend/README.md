@@ -8,7 +8,6 @@ Flask REST API that handles authentication, session management, and file operati
 - **Flask-MySQLdb** — MySQL integration
 - **boto3** — AWS SDK for S3 uploads and presigned URLs
 - **Werkzeug** — password hashing (PBKDF2 + salt)
-- **python-dotenv** — environment variable loading
 
 ## Quick Start
 
@@ -26,19 +25,50 @@ python app.py
 
 Backend starts at `http://localhost:5000`. MySQL tables are created automatically on startup if they don't exist.
 
-## Environment Variables
+## AWS Secrets Manager Configuration
 
-Create a `.env` file in this folder:
+The backend now reads database settings from AWS Secrets Manager at startup.
+
+Set these environment variables:
 
 ```
-MYSQL_HOST=localhost
-MYSQL_USER=your_mysql_user
-MYSQL_PASSWORD=your_mysql_password
-MYSQL_DB=your_database_name
-MYSQL_PORT=3306
+AWS_REGION=us-east-2
+AWS_APP_CONFIG_SECRET_NAME=cfsa/dev
+CORS_ALLOWED_ORIGINS=https://your-frontend-domain
+SESSION_COOKIE_SECURE=true
+SESSION_COOKIE_SAMESITE=None
+FLASK_DEBUG=false
 ```
 
-AWS credentials are loaded from the standard boto3 chain (`~/.aws/credentials`, environment variables, or IAM role).
+Supported secret layouts:
+
+1. One JSON secret at `AWS_APP_CONFIG_SECRET_NAME` containing:
+
+```
+{
+	"MYSQL_HOST": "...",
+	"MYSQL_USER": "...",
+	"MYSQL_PASSWORD": "...",
+	"MYSQL_DB": "...",
+	"MYSQL_PORT": "3306"
+}
+```
+
+2. Individual secrets per key (fallback):
+
+```
+cfsa/dev/MYSQL_HOST
+cfsa/dev/MYSQL_USER
+cfsa/dev/MYSQL_PASSWORD
+cfsa/dev/MYSQL_DB
+cfsa/dev/MYSQL_PORT
+```
+
+You can override individual secret IDs with environment variables like `MYSQL_HOST_SECRET_ID`, `MYSQL_USER_SECRET_ID`, etc.
+
+AWS credentials are loaded from the standard boto3 chain (environment variables, `~/.aws/credentials`, ECS/EC2 task role, etc.).
+
+For ECS, prefer task roles and do not inject static AWS access keys into containers.
 
 ## Database Schema
 

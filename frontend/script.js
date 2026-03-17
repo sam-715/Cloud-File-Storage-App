@@ -1,4 +1,4 @@
-const backendBase = "http://localhost:5000";
+const backendBase = window.__BACKEND_BASE_URL__ || ((window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") ? "http://localhost:5000" : "");
 const passwordHelpDefaultMessage = "Your password must be 8-20 characters long, contain letters and numbers, and must not contain spaces or emoji.";
 const uploadHelpDefaultMessage = "You can only upload files after you have entered or created a valid password. After you enter a valid password the file input will be enabled and you can select multiple files to upload at once.";
 let isUploading = false;

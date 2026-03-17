@@ -64,17 +64,40 @@ Cloud-File-Storage-App/
 - MySQL database
 - AWS account with an S3 bucket and IAM credentials configured (via `~/.aws/credentials` or environment variables)
 
-### Environment variables
+### AWS Secrets Manager variables
 
-Create a `.env` file in the `backend/` folder:
+Set these environment variables for the backend:
 
 ```
-MYSQL_HOST=localhost
-MYSQL_USER=your_mysql_user
-MYSQL_PASSWORD=your_mysql_password
-MYSQL_DB=your_database_name
-MYSQL_PORT=3306
+AWS_REGION=us-east-2
+AWS_APP_CONFIG_SECRET_NAME=cfsa/dev
 ```
+
+Supported secret layouts:
+
+1. One JSON secret (`cfsa/dev`) containing all DB keys:
+
+```
+{
+     "MYSQL_HOST": "...",
+     "MYSQL_USER": "...",
+     "MYSQL_PASSWORD": "...",
+     "MYSQL_DB": "...",
+     "MYSQL_PORT": "3306"
+}
+```
+
+2. Individual secrets per key (fallback):
+
+```
+cfsa/dev/MYSQL_HOST
+cfsa/dev/MYSQL_USER
+cfsa/dev/MYSQL_PASSWORD
+cfsa/dev/MYSQL_DB
+cfsa/dev/MYSQL_PORT
+```
+
+Optional: override per-key secret IDs with `MYSQL_HOST_SECRET_ID`, `MYSQL_USER_SECRET_ID`, etc.
 
 AWS credentials are read from the standard boto3 credential chain (environment variables, `~/.aws/credentials`, or IAM role).
 
@@ -104,6 +127,33 @@ python -m http.server 5500
 ```
 
 Open `http://localhost:5500` in your browser.
+
+## ECS Deployment (Fargate)
+
+Use the templates in the `ecs/` folder to deploy this app on ECS:
+
+- `ecs/backend-task-definition.json`
+- `ecs/frontend-task-definition.json`
+- `ecs/backend-task-role-policy.json`
+
+### Important ECS notes
+
+- Use an ECS task role for the backend (do not inject `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` into containers).
+- Keep database credentials in AWS Secrets Manager. The backend loads them at startup using:
+     - `AWS_REGION`
+     - `AWS_APP_CONFIG_SECRET_NAME` (default: `cfsa/dev`)
+- For production cookies across HTTPS, set:
+     - `SESSION_COOKIE_SECURE=true`
+     - `SESSION_COOKIE_SAMESITE=None`
+- Set `CORS_ALLOWED_ORIGINS` to your frontend URL(s), comma-separated.
+
+### Networking recommendation
+
+Deploy frontend and backend behind an Application Load Balancer and use path-based routing on one domain (for example, `/` to frontend and `/api` + auth routes to backend). This avoids cross-site cookie issues.
+
+### About docker-compose.yml
+
+`docker-compose.yml` in this repo is for local development/testing. ECS deployment should be done with ECS task definitions/services (or AWS Copilot/CDK/Terraform), not by relying on Docker Compose secrets semantics.
 
 ## API Endpoints
 

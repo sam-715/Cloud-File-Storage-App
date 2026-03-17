@@ -11,21 +11,93 @@ import hashlib
 import secrets
 import uuid
 import os
-from dotenv import load_dotenv
+import json
 
-load_dotenv()
+
+def env_bool(name, default=False):
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def load_cors_origins():
+    configured = os.getenv("CORS_ALLOWED_ORIGINS")
+    if configured:
+        return [origin.strip() for origin in configured.split(",") if origin.strip()]
+    return ["http://localhost:5500", "http://127.0.0.1:5500"]
+
 
 app = Flask(__name__)
 CORS(
     app,
     supports_credentials=True,
-    origins=["http://localhost:5500", "http://127.0.0.1:5500"]
+    origins=load_cors_origins()
 )
 s3 = boto3.resource("s3")
 s3_client = boto3.client("s3")
 
 SESSION_COOKIE_NAME = "cfsa_session"
 SESSION_DURATION = timedelta(hours=1)
+SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", default=False)
+SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "Lax")
+
+def fetch_secret_value(secrets_client, secret_id):
+    response = secrets_client.get_secret_value(SecretId=secret_id)
+    return response.get("SecretString", "")
+
+
+def load_database_config_from_secrets_manager():
+    required_keys = ["MYSQL_HOST", "MYSQL_USER", "MYSQL_PASSWORD", "MYSQL_DB", "MYSQL_PORT"]
+
+    region_name = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or "us-east-2"
+    primary_secret_name = os.getenv("AWS_APP_CONFIG_SECRET_NAME", "cfsa/dev")
+    secret_prefix = os.getenv("AWS_SECRET_PREFIX", primary_secret_name)
+
+    session = boto3.session.Session()
+    secrets_client = session.client(service_name="secretsmanager", region_name=region_name)
+
+    config = {}
+
+    # Preferred path: one JSON secret containing all database keys.
+    try:
+        primary_secret_value = fetch_secret_value(secrets_client, primary_secret_name)
+        parsed_secret = json.loads(primary_secret_value)
+        if isinstance(parsed_secret, dict):
+            config.update(parsed_secret)
+    except (ClientError, json.JSONDecodeError, TypeError):
+        pass
+
+    # Fallback path: fetch each key as its own secret (for example, cfsa/dev/MYSQL_HOST).
+    for key in required_keys:
+        if config.get(key):
+            continue
+
+        explicit_secret_id = os.getenv(f"{key}_SECRET_ID")
+        fallback_secret_id = f"{secret_prefix}/{key}" if secret_prefix else None
+        secret_id = explicit_secret_id or fallback_secret_id
+
+        if not secret_id:
+            continue
+
+        try:
+            config[key] = fetch_secret_value(secrets_client, secret_id)
+        except ClientError:
+            continue
+
+    missing_keys = [key for key in required_keys if not config.get(key)]
+    if missing_keys:
+        raise RuntimeError(
+            "Missing required database secrets from AWS Secrets Manager: " + ", ".join(missing_keys)
+        )
+
+    return {
+        "MYSQL_HOST": config["MYSQL_HOST"],
+        "MYSQL_USER": config["MYSQL_USER"],
+        "MYSQL_PASSWORD": config["MYSQL_PASSWORD"],
+        "MYSQL_DB": config["MYSQL_DB"],
+        "MYSQL_PORT": int(config["MYSQL_PORT"]),
+    }
 
 def generate_presigned_view_url(bucket_name, object_key, file_name, expires_in=3600):
     try:
@@ -72,11 +144,31 @@ def get_file_type(filename):
     else:
         return "other"
 
-app.config["MYSQL_HOST"] = os.getenv("MYSQL_HOST")
-app.config["MYSQL_USER"] = os.getenv("MYSQL_USER")
-app.config["MYSQL_PASSWORD"] = os.getenv("MYSQL_PASSWORD")
-app.config["MYSQL_DB"] = os.getenv("MYSQL_DB")
-app.config["MYSQL_PORT"] = int(os.getenv("MYSQL_PORT", 3306))
+db_config = load_database_config_from_secrets_manager()
+
+
+def ensure_database_exists(host, user, password, db_name, port):
+    conn = MySQLdb.connect(host=host, user=user, passwd=password, port=port)
+    cursor = conn.cursor()
+    cursor.execute(f"CREATE DATABASE IF NOT EXISTS `{db_name}`")
+    conn.commit()
+    cursor.close()
+    conn.close()
+
+
+ensure_database_exists(
+    db_config["MYSQL_HOST"],
+    db_config["MYSQL_USER"],
+    db_config["MYSQL_PASSWORD"],
+    db_config["MYSQL_DB"],
+    db_config["MYSQL_PORT"],
+)
+
+app.config["MYSQL_HOST"] = db_config["MYSQL_HOST"]
+app.config["MYSQL_USER"] = db_config["MYSQL_USER"]
+app.config["MYSQL_PASSWORD"] = db_config["MYSQL_PASSWORD"]
+app.config["MYSQL_DB"] = db_config["MYSQL_DB"]
+app.config["MYSQL_PORT"] = db_config["MYSQL_PORT"]
 
 mysql = MySQL(app)
 
@@ -159,8 +251,8 @@ def build_auth_response(payload, userid, status_code):
         SESSION_COOKIE_NAME,
         create_session(userid),
         httponly=True,
-        samesite="Lax",
-        secure=False,
+        samesite=SESSION_COOKIE_SAMESITE,
+        secure=SESSION_COOKIE_SECURE,
         max_age=int(SESSION_DURATION.total_seconds()),
     )
     return response
@@ -262,7 +354,7 @@ def logout():
     clear_session(request.cookies.get(SESSION_COOKIE_NAME))
 
     response = make_response(jsonify({"status": "success", "code": 200, "message": "You have been logged out."}), 200)
-    response.delete_cookie(SESSION_COOKIE_NAME, samesite="Lax")
+    response.delete_cookie(SESSION_COOKIE_NAME, samesite=SESSION_COOKIE_SAMESITE)
     return response
 
 
@@ -319,4 +411,4 @@ def upload_file():
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="0.0.0.0", port=5000, debug=env_bool("FLASK_DEBUG", default=False))

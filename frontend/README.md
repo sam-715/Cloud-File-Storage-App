@@ -19,6 +19,17 @@ python -m http.server 5500
 
 Open `http://localhost:5500` in your browser. The backend must be running at `http://localhost:5000`.
 
+## Runtime Config
+
+The frontend can use a runtime backend base URL from `config.js`:
+
+```js
+window.__BACKEND_BASE_URL__ = "";
+```
+
+- Leave it empty (`""`) when frontend and backend are served from the same domain.
+- Set it to a full URL (for example `https://api.example.com`) when backend is hosted on a separate domain.
+
 ## How It Works
 
 ### Authentication
