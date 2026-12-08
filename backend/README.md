@@ -28,7 +28,9 @@ Backend starts at `http://localhost:5000`. MySQL tables are created automaticall
 
 ## Environment Variables
 
-Create a `.env` file in this folder:
+Configuration is read from environment variables. The repository root has a
+`.env.example` template with every variable and sensible defaults; copy it to
+`.env` and adjust. The main ones:
 
 ```
 MYSQL_HOST=localhost
@@ -36,9 +38,30 @@ MYSQL_USER=your_mysql_user
 MYSQL_PASSWORD=your_mysql_password
 MYSQL_DB=your_database_name
 MYSQL_PORT=3306
+
+S3_BUCKET_NAME=aws-cfsa
+AWS_DEFAULT_REGION=us-east-1
+
+# Optional: set these to point at LocalStack for a local demo.
+# Leave unset to use real AWS.
+# AWS_ENDPOINT_URL=http://localstack:4566
+# AWS_PUBLIC_ENDPOINT_URL=http://localhost:4566
+
+FLASK_DEBUG=false        # Flask debugger; keep off outside local dev
+COOKIE_SECURE=false      # mark the session cookie Secure (needs HTTPS)
+CORS_ORIGINS=http://localhost:5500,http://127.0.0.1:5500
+MAX_UPLOAD_MB=25
 ```
 
-AWS credentials are loaded from the standard boto3 chain (`~/.aws/credentials`, environment variables, or IAM role).
+For real AWS, credentials come from the standard boto3 chain
+(`~/.aws/credentials`, environment variables, or an IAM role). For the
+LocalStack demo, dummy `test` credentials are used and the S3 endpoint is
+overridden, so the app never reaches a real AWS bucket.
+
+Tables are created on startup when the database is reachable. If the database
+is not up yet (for example while importing the module in tests), startup logs a
+notice and continues; `init_db()` can be called to create the schema
+explicitly.
 
 ## Database Schema
 
@@ -93,7 +116,12 @@ Deletes the server-side session record and clears the `cfsa_session` cookie.
 ### `POST /api/upload`
 Upload one or more files to S3. Requires a valid `cfsa_session` cookie.
 
-- Files are stored under `{userid}/{filename}` in the S3 bucket.
+- Filenames are sanitized with `secure_filename`, so the stored key always
+  stays under `{userid}/` and cannot escape the user's folder.
+- Only supported extensions are accepted (images, PDF, `.doc`/`.docx`, common
+  video types, `.txt`/`.csv`); anything else is rejected with `400`.
+- A per-request size limit (`MAX_UPLOAD_MB`) is enforced; oversized requests
+  get `413`.
 - `ContentType` is preserved from the uploaded file.
 
 Form field: `file` (supports multiple)
@@ -113,5 +141,18 @@ Returns for each file:
 ## Session Security
 
 - Tokens are generated with `secrets.token_urlsafe(32)` and only stored as SHA-256 hashes in the database.
-- Cookies are `HttpOnly`, `SameSite=Lax`, with a 1-hour `max_age`.
+- Cookies are `HttpOnly`, `SameSite=Lax`, with a 1-hour `max_age`. `Secure` is set when `COOKIE_SECURE=true`.
 - Expired sessions are cleaned up automatically on each authenticated request.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+# point at a reachable MySQL:
+export MYSQL_HOST=127.0.0.1 MYSQL_USER=root MYSQL_PASSWORD=root MYSQL_DB=cfsa_test MYSQL_PORT=3306
+pytest
+```
+
+`tests/` covers authentication, session expiry, logout, unauthorized access,
+upload validation, presigned URL generation, and file ownership isolation. S3
+is mocked with `moto`, so the tests do not touch real AWS.

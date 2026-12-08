@@ -1,0 +1,70 @@
+# Local demo overlay: runs the app against LocalStack instead of real AWS.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.localstack.yml up --build
+#
+# Uses the FREE LocalStack Community image (no auth token, no paid plan, no AWS
+# account). The backend talks to LocalStack over the Docker network and signs
+# presigned URLs for localhost so the browser can open them.
+#
+# Port notes: the MySQL database is NOT published to the host (reached only
+# over the internal Docker network), so the demo database stays off your
+# machine's ports. The app (5000/5500) and LocalStack (4566) use the standard
+# published ports and are intended for local use via http://localhost.
+services:
+  localstack:
+    image: localstack/localstack:3.8
+    container_name: CFSA-localstack
+    environment:
+      # S3 is available in the free Community edition.
+      SERVICES: s3
+      DEBUG: 0
+    ports:
+      - "4566:4566"
+    volumes:
+      # Init hook runs once LocalStack is ready and creates the demo bucket.
+      - ./localstack/init-s3.sh:/etc/localstack/init/ready.d/init-s3.sh
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:4566/_localstack/health | grep -q '\"s3\": \"\\(available\\|running\\)\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  db:
+    # Fixed, isolated demo credentials so the demo is self-contained and does
+    # not depend on .env or any host environment. Local-only, never real.
+    environment:
+      MYSQL_ROOT_PASSWORD: demo
+      MYSQL_DATABASE: cfsa_demo
+    # The demo DB is reached only over the internal Docker network
+    # (CFSA-DB:3306), so it is not published to the host. This avoids host
+    # port conflicts and keeps the demo database off your machine's ports.
+    ports: !reset []
+    volumes:
+      # Dedicated demo volume, separate from the default one, so credentials
+      # never clash with a previous (real-AWS) run's database.
+      - mysql_demo_data:/var/lib/mysql
+
+  backend:
+    environment:
+      # Force demo mode: isolated dummy credentials + LocalStack endpoints.
+      # These override anything in .env so the demo can never reach real AWS.
+      MYSQL_HOST: CFSA-DB
+      MYSQL_USER: root
+      MYSQL_PASSWORD: demo
+      MYSQL_DB: cfsa_demo
+      MYSQL_PORT: "3306"
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_ENDPOINT_URL: http://localstack:4566
+      AWS_PUBLIC_ENDPOINT_URL: http://localhost:4566
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME:-aws-cfsa}
+    depends_on:
+      db:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+
+volumes:
+  mysql_demo_data: {}

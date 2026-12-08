@@ -1,0 +1,3 @@
+# Keep shell scripts LF so they run correctly inside Linux containers,
+# regardless of the contributor's OS.
+*.sh text eol=lf

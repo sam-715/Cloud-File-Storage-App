@@ -2,6 +2,7 @@ from flask import Flask, jsonify, make_response, request
 from flask_cors import CORS
 from flask_mysqldb import MySQL
 from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.utils import secure_filename
 import MySQLdb.cursors
 import re
 import boto3
@@ -15,21 +16,82 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+
+def _env_bool(name, default=False):
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ("1", "true", "yes", "on")
+
+
+# --- Configuration (environment-driven, with safe defaults) ---
+S3_BUCKET_NAME = os.getenv("S3_BUCKET_NAME", "aws-cfsa")
+AWS_REGION = os.getenv("AWS_DEFAULT_REGION") or os.getenv("AWS_REGION")
+# Optional S3 endpoint override. When set (e.g. LocalStack), boto3 talks to it
+# instead of real AWS. When unset, normal AWS endpoints are used.
+AWS_ENDPOINT_URL = os.getenv("AWS_ENDPOINT_URL") or None
+
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ORIGINS", "http://localhost:5500,http://127.0.0.1:5500"
+    ).split(",")
+    if origin.strip()
+]
+
+FLASK_DEBUG = _env_bool("FLASK_DEBUG", False)
+COOKIE_SECURE = _env_bool("COOKIE_SECURE", False)
+
+# --- Upload limits / validation ---
+MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_MB", "25")) * 1024 * 1024
+ALLOWED_EXTENSIONS = {
+    "jpg", "jpeg", "png", "gif", "webp",
+    "pdf",
+    "doc", "docx",
+    "mp4", "mov", "webm",
+    "txt", "csv",
+}
+
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
 CORS(
     app,
     supports_credentials=True,
-    origins=["http://localhost:5500", "http://127.0.0.1:5500"]
+    origins=CORS_ORIGINS,
 )
-s3 = boto3.resource("s3")
-s3_client = boto3.client("s3")
+
+# When AWS_ENDPOINT_URL is set we are in a local/demo mode (e.g. LocalStack).
+# Passing endpoint_url=None keeps normal AWS behaviour unchanged.
+_s3_kwargs = {}
+if AWS_ENDPOINT_URL:
+    _s3_kwargs["endpoint_url"] = AWS_ENDPOINT_URL
+if AWS_REGION:
+    _s3_kwargs["region_name"] = AWS_REGION
+
+s3 = boto3.resource("s3", **_s3_kwargs)
+s3_client = boto3.client("s3", **_s3_kwargs)
+
+# Presigned URLs must be signed against the host the browser will actually
+# call. In Docker, the backend reaches LocalStack by its service name
+# (AWS_ENDPOINT_URL), but the browser can only reach it on localhost. We sign
+# with AWS_PUBLIC_ENDPOINT_URL so the signature stays valid for the browser
+# (no host rewriting that would break SigV4). When unset, we reuse s3_client,
+# which is the correct behaviour for real AWS.
+AWS_PUBLIC_ENDPOINT_URL = os.getenv("AWS_PUBLIC_ENDPOINT_URL") or None
+if AWS_PUBLIC_ENDPOINT_URL:
+    _presign_kwargs = {"endpoint_url": AWS_PUBLIC_ENDPOINT_URL}
+    if AWS_REGION:
+        _presign_kwargs["region_name"] = AWS_REGION
+    s3_presign_client = boto3.client("s3", **_presign_kwargs)
+else:
+    s3_presign_client = s3_client
 
 SESSION_COOKIE_NAME = "cfsa_session"
 SESSION_DURATION = timedelta(hours=1)
 
 def generate_presigned_view_url(bucket_name, object_key, file_name, expires_in=3600):
     try:
-        return s3_client.generate_presigned_url(
+        return s3_presign_client.generate_presigned_url(
             ClientMethod="get_object",
             Params={
                 "Bucket": bucket_name,
@@ -44,7 +106,7 @@ def generate_presigned_view_url(bucket_name, object_key, file_name, expires_in=3
 
 def generate_presigned_download_url(bucket_name, object_key, file_name, expires_in=3600):
     try:
-        return s3_client.generate_presigned_url(
+        return s3_presign_client.generate_presigned_url(
             ClientMethod="get_object",
             Params={
                 "Bucket": bucket_name,
@@ -160,7 +222,7 @@ def build_auth_response(payload, userid, status_code):
         create_session(userid),
         httponly=True,
         samesite="Lax",
-        secure=False,
+        secure=COOKIE_SECURE,
         max_age=int(SESSION_DURATION.total_seconds()),
     )
     return response
@@ -193,8 +255,20 @@ def find_userid_by_password(password):
             return user[0]
     return None
 
-with app.app_context():
-    create_tables()
+def init_db():
+    """Create tables if they don't exist. Safe to call more than once."""
+    with app.app_context():
+        create_tables()
+
+
+# Create tables on startup when a database is reachable. Guarded so the module
+# can still be imported (e.g. by the test suite) before the DB is up; callers
+# that need the schema use init_db() explicitly.
+if os.getenv("SKIP_DB_INIT", "").strip().lower() not in ("1", "true", "yes"):
+    try:
+        init_db()
+    except Exception as exc:  # pragma: no cover - startup diagnostic only
+        print(f"Deferred table creation (database not ready yet): {exc}")
 
 @app.route("/password", methods=["GET", "POST"])
 def store_password():
@@ -272,7 +346,7 @@ def list_files():
     if not userid:
         return jsonify({"status": "error", "code": 401, "message": "Your session has expired. Please enter your password again."}), 401
 
-    bucket_name = "aws-cfsa"
+    bucket_name = S3_BUCKET_NAME
     bucket = s3.Bucket(bucket_name)
 
     files = []
@@ -298,9 +372,16 @@ def list_files():
     return jsonify({"status": "success", "files": files})
 
 
+def is_allowed_file(filename):
+    if "." not in filename:
+        return False
+    ext = filename.rsplit(".", 1)[1].lower()
+    return ext in ALLOWED_EXTENSIONS
+
+
 @app.route("/api/upload", methods=["POST"])
 def upload_file():
-    bucket = s3.Bucket("aws-cfsa")
+    bucket = s3.Bucket(S3_BUCKET_NAME)
     if "file" not in request.files:
         return jsonify({"status": "error", "code": 400, "message": "No file part in the request."})
     file = request.files["file"]
@@ -313,10 +394,36 @@ def upload_file():
 
     files = request.files.getlist("file")
     for file in files:
-        fullkey = f"{userid}/{file.filename}"
+        if not file.filename:
+            return jsonify({"status": "error", "code": 400, "message": "No file selected for uploading."})
+
+        # Strip any path components and unsafe characters from the client-supplied name.
+        safe_name = secure_filename(file.filename)
+        if not safe_name:
+            return jsonify({"status": "error", "code": 400, "message": "Invalid file name."})
+
+        if not is_allowed_file(safe_name):
+            return jsonify({
+                "status": "error",
+                "code": 400,
+                "message": f"File type not allowed: {file.filename}",
+            })
+
+        # Key is always scoped to the authenticated user's folder.
+        fullkey = f"{userid}/{safe_name}"
         bucket.upload_fileobj(file, fullkey, ExtraArgs={"ContentType": file.content_type})
     return jsonify({"status": "success", "code": 200, "message": "Upload successful."})
 
 
+@app.errorhandler(413)
+def file_too_large(_error):
+    max_mb = MAX_UPLOAD_BYTES // (1024 * 1024)
+    return jsonify({
+        "status": "error",
+        "code": 413,
+        "message": f"File is too large. Maximum upload size is {max_mb} MB.",
+    }), 413
+
+
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="0.0.0.0", port=5000, debug=FLASK_DEBUG)
